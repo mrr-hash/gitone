@@ -3,6 +3,10 @@
 body { width: 390px; min-height: 300px; margin: 0; }
 main { padding: 16px; }
 header { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; }
+.extension-toggle { display:flex; gap:10px; align-items:center; margin:0 0 12px; padding:10px; border:1px solid #dfe3ef; border-radius:10px; background:#fff; cursor:pointer; }
+.extension-toggle input { width:18px; height:18px; margin:0; accent-color:#5454ce; }
+.extension-toggle span { display:grid; }
+.extension-toggle small { color:#64748b; font-size:10px; font-weight:400; }
 .brand-logo { display: block; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; }
 h1 { margin: 0; font-size: 17px; letter-spacing: -.2px; }
 header p, .hint { margin: 2px 0 0; color: #64748b; font-size: 11px; }

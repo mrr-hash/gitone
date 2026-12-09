@@ -22,11 +22,30 @@ let pageTitle = "page";
 let downloadableMedia = [];
 let visibleMedia = [];
 
-refreshPresets();
+const extensionEnabledToggle = document.querySelector("#extension-enabled");
+const extensionStateReady = chrome.storage.local.get({ scraperEnabled: true }).then(({ scraperEnabled }) => {
+  extensionEnabledToggle.checked = scraperEnabled;
+  updateExtensionState();
+});
+extensionEnabledToggle.addEventListener("change", async () => {
+  await extensionStateReady;
+  await chrome.storage.local.set({ scraperEnabled: extensionEnabledToggle.checked });
+  updateExtensionState();
+});
+
+function updateExtensionState() {
+  const enabled = extensionEnabledToggle.checked;
+  for (const button of [scrapeButton, downloadButton, copyButton, downloadImagesButton, downloadFilesButton, downloadMediaButton, downloadVideoButton, downloadAudioButton]) {
+    if (button) button.disabled = !enabled || button.dataset.busy === "true";
+  }
+  document.querySelector(".extension-toggle strong").textContent = enabled ? "Scraper is on" : "Scraper is off";
+  statusBox.textContent = enabled ? "Ready to scan the current page." : "Turn the scraper on to scan a page.";
+}
 
 modeSelect.addEventListener("change", () => {
   customOptions.hidden = modeSelect.value !== "custom";
   textOptions.hidden = modeSelect.value !== "text";
+  if (modeSelect.value === "custom" && !presetList.dataset.loaded) refreshPresets().then(() => { presetList.dataset.loaded = "true"; });
 });
 
 document.querySelector("#crawl-site").addEventListener("change", (event) => {

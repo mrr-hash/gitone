@@ -16,7 +16,8 @@ A Chrome/Edge Manifest V3 extension that scans the active tab, previews results,
 - **Tables** collects rows from HTML tables, using table headers as column names.
 - **Links** collects link text and destination URLs.
 - **Images** collects alt text, dimensions, and image URLs. **Save images** downloads the image files where the URLs permit it.
-- **Audio and video** detects direct files in media elements, download links, preload links, and common media metadata. **Save media** separates video and audio choices and shows resolution/format details when the page exposes them.
+- **Video** and **Audio** are separate collection modes. Each detects directly exposed files in media elements, download links, preload links, and common media metadata. Resolution and format details appear when the page exposes variants.
+- **Downloadable files** finds common direct file links and embedded sources, lets you select results, and downloads the selected files.
 - **Email addresses** finds email-like text and `mailto:` links.
 - **Phone numbers** finds phone-like text and `tel:` links.
 - **Prices** finds common currency symbols and codes, including USD, EUR, GBP, BDT, and INR.
