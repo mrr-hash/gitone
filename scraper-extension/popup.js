@@ -21,6 +21,7 @@ let records = [];
 let pageTitle = "page";
 let downloadableMedia = [];
 let visibleMedia = [];
+const selectedFileIndexes = new Set();
 
 const extensionEnabledToggle = document.querySelector("#extension-enabled");
 const extensionStateReady = chrome.storage.local.get({ scraperEnabled: true }).then(({ scraperEnabled }) => {
@@ -65,6 +66,7 @@ scrapeButton.addEventListener("click", async () => {
   mediaActions.hidden = true;
   resultsBox.hidden = true;
   records = [];
+  selectedFileIndexes.clear();
   document.querySelector("#preview-filter").value = "";
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -243,8 +245,7 @@ async function refreshPresets(selected = "") {
 }
 
 downloadFilesButton.addEventListener("click", async () => {
-  const selectedIndexes = new Set([...document.querySelectorAll(".file-select:checked")].map((checkbox) => Number(checkbox.dataset.index)));
-  const selected = records.filter((record, index) => record.Source && selectedIndexes.has(Number(record.Index ?? index + 1)));
+  const selected = records.filter((record, index) => record.Source && selectedFileIndexes.has(Number(record.Index ?? index + 1)));
   if (!selected.length) return setStatus("Select at least one file in the results table.", true);
   let started = 0;
   for (const record of selected) {
@@ -332,8 +333,13 @@ function renderPreview(rows) {
         checkbox.type = "checkbox";
         checkbox.className = "file-select";
         checkbox.dataset.index = String(row.Index ?? "");
+        checkbox.checked = selectedFileIndexes.has(Number(row.Index));
         checkbox.setAttribute("aria-label", `Select ${row.Name || "file"}`);
-        checkbox.addEventListener("change", updateFileDownloadLabel);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) selectedFileIndexes.add(Number(checkbox.dataset.index));
+          else selectedFileIndexes.delete(Number(checkbox.dataset.index));
+          updateFileDownloadLabel();
+        });
         td.append(checkbox);
       } else td.textContent = String(row[column] ?? "");
       tr.append(td);
@@ -344,7 +350,7 @@ function renderPreview(rows) {
 }
 
 function updateFileDownloadLabel() {
-  const count = document.querySelectorAll(".file-select:checked").length;
+  const count = selectedFileIndexes.size;
   downloadFilesButton.textContent = count ? `Download ${count} selected` : "Select files to download";
   downloadFilesButton.disabled = count === 0;
 }
