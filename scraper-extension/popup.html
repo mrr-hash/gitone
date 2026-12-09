@@ -18,6 +18,7 @@
     <label for="mode">Choose what to collect</label>
     <select id="mode">
       <option value="text">Text</option>
+      <option value="messages">Visible chat messages</option>
       <option value="headings">Headings</option>
       <option value="tables">Tables</option>
       <option value="links">Links</option>
@@ -55,7 +56,7 @@
     </section>
 
     <section class="form-section options-section"><h2>Scan options</h2>
-    <label class="scan-toggle"><input id="auto-scroll" type="checkbox"><span><strong>Load more page content</strong><small>Scroll the page to reveal lazy-loaded items before scanning.</small></span></label>
+    <label class="scan-toggle"><input id="auto-scroll" type="checkbox"><span><strong>Load more page content</strong><small>For chat mode, scrolls the open conversation to load older visible messages.</small></span></label>
     <label class="scan-toggle"><input id="crawl-site" type="checkbox"><span><strong>Follow links on this site</strong><small>Visit same-origin HTML pages with read-only requests; subdomains stay out.</small></span></label>
     <div id="crawl-options" class="crawl-options" hidden>
       <label for="page-limit">Maximum pages (including this page)</label>
@@ -87,7 +88,7 @@
       <input id="preview-filter" class="preview-filter" type="search" placeholder="Filter preview rows…" aria-label="Filter preview rows">
       <div class="table-wrap"><table id="preview"></table></div>
     </section>
-    <footer>Only the page you choose is read. Results stay on your computer.</footer>
+    <footer>Only visible content on the active page is read. Results stay on your computer.</footer>
   </main>
   <dialog id="media-dialog" class="media-dialog">
     <form method="dialog">

@@ -411,7 +411,23 @@ async function scrapePage(config) {
     return cleanText(node);
   };
 
-  if (config.autoScroll) {
+  if (config.autoScroll && config.mode === "messages") {
+    const scrollables = deepQueryAll(document, "*").filter((element) => {
+      const style = getComputedStyle(element);
+      return /(auto|scroll)/.test(`${style.overflowY} ${style.overflow}`) && element.scrollHeight > element.clientHeight + 100;
+    }).sort((a, b) => b.scrollHeight - a.scrollHeight);
+    const container = scrollables[0] || document.scrollingElement;
+    let previousHeight = 0;
+    let stableRounds = 0;
+    for (let step = 0; step < 24; step++) {
+      container.scrollTop = 0;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const height = container.scrollHeight;
+      stableRounds = height === previousHeight ? stableRounds + 1 : 0;
+      previousHeight = height;
+      if (stableRounds >= 3) break;
+    }
+  } else if (config.autoScroll) {
     const originalX = window.scrollX;
     const originalY = window.scrollY;
     let stableHeight = 0;
@@ -432,6 +448,33 @@ async function scrapePage(config) {
     const selector = config.textSelector || "h1, h2, h3, p, li, blockquote, figcaption";
     return deepQueryAll(document, selector).map((node, index) => ({ Index: index + 1, Element: node.tagName.toLowerCase(), Text: cleanText(node) }))
       .filter((record) => record.Text);
+  }
+
+  if (config.mode === "messages") {
+    const selectors = [
+      '[data-testid*="msg-container"]', '[data-testid*="message"]',
+      '[data-message-id]', '[data-list-item-id*="chat-messages"]',
+      '[role="listitem"]', '[role="article"]', 'article'
+    ];
+    const candidates = [...new Set(selectors.flatMap((selector) => deepQueryAll(document, selector)))];
+    const visible = candidates.filter((node) => {
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+    });
+    const messages = visible.map((node) => {
+      const text = cleanText(node);
+      const time = node.querySelector("time")?.dateTime || cleanText(node.querySelector("time"));
+      const author = node.getAttribute("data-pre-plain-text") || node.querySelector('[data-testid*="author"], [class*="author"], [class*="username"]')?.textContent?.trim() || "";
+      return { Time: time, Author: author, Message: text, Source: location.href };
+    }).filter((row) => row.Message && row.Message.length < 10000);
+    const seen = new Set();
+    return messages.filter((row) => {
+      const key = `${row.Time}|${row.Author}|${row.Message}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(-5000);
   }
 
   if (config.mode === "headings") {
