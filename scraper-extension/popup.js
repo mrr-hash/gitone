@@ -518,7 +518,7 @@ async function scrapePage(config) {
       const source = link.getAttribute("href") || link.getAttribute("src") || "";
       const mime = link.getAttribute("type") || "";
       let extension = "";
-      try { extension = new URL(absolute(source)).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || ""; } catch { continue; }
+      try { extension = new URL(absolute(source)).pathname.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() || ""; } catch { continue; }
       const type = audioExtensions.has(extension) || mime.startsWith("audio/") ? "audio" : videoExtensions.has(extension) || mime.startsWith("video/") ? "video" : "";
       if (type === config.mode) addMedia(source, type, mime, { Index: records.length + index + 1, Name: link.getAttribute("download") || cleanText(link), Quality: inferQuality(source, link, null), Width: "", Height: "", Poster: "", DurationSeconds: "" });
     }

@@ -1,5 +1,6 @@
 :root { color-scheme: light; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #102a43; background: #eff6ff; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { width: 390px; min-height: 300px; margin: 0; }
 main { padding: 16px; }
 header { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; }
