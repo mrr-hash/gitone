@@ -173,9 +173,9 @@ saveMediaButton.addEventListener("click", async () => {
   saveMediaButton.disabled = true;
   try {
     const parsed = new URL(selected.Source);
-    let filename = decodeURIComponent(parsed.pathname.split("/").pop() || "media").replace(/[<>:"/\\|?*]/g, "_").slice(-120);
+    let filename = decodeURIComponent(parsed.pathname.split("/").pop() || selected.Name || "media").replace(/[<>:"/\\|?*]/g, "_").slice(-120);
     const extension = mediaFileExtension(selected);
-    if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename = `${filename || "media"}.${extension}`;
+    if (!/\.[a-z0-9]{2,8}$/i.test(filename) && extension) filename = `${filename || "media"}.${extension}`;
     await chrome.downloads.download({ url: selected.Source, filename: `page-scrape-media/${filename || "media"}`, saveAs: true });
     mediaDialog.close();
     setStatus("Media download started in its original format.");
@@ -187,7 +187,7 @@ saveMediaButton.addEventListener("click", async () => {
 });
 
 function mediaFileExtension(media) {
-  const supported = new Set(["mp4", "m4v", "mkv", "webm", "mov", "avi", "ogv", "mpeg", "mpg", "3gp", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "weba"]);
+  const supported = new Set(["3g2", "3gp", "amv", "asf", "avi", "drc", "f4v", "flv", "m2v", "m2ts", "m4v", "mkv", "mng", "mov", "mp2", "mp4", "mpe", "mpeg", "mpg", "mpv", "mxf", "nsv", "ogv", "qt", "rm", "rmvb", "roq", "svi", "vob", "webm", "wmv", "yuv", "mp3", "m4a", "m4b", "m4p", "m4r", "aac", "adts", "aif", "aiff", "aifc", "amr", "ape", "au", "caf", "dss", "dvf", "gsm", "mka", "midi", "mid", "mmf", "mpc", "msv", "oga", "ogg", "opus", "ra", "ram", "raw", "rf64", "sln", "tta", "voc", "vox", "wav", "wma", "wv", "8svx", "weba"]);
   try {
     const pathExtension = new URL(media.Source).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
     if (pathExtension && supported.has(pathExtension)) return pathExtension;
@@ -463,8 +463,8 @@ async function scrapePage(config) {
   if (["video", "audio"].includes(config.mode)) {
     const seen = new Set();
     const records = [];
-    const audioExtensions = new Set(["mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "weba"]);
-    const videoExtensions = new Set(["mp4", "m4v", "mkv", "webm", "mov", "avi", "ogv", "mpeg", "mpg", "3gp"]);
+    const audioExtensions = new Set(["mp3", "m4a", "m4b", "m4p", "m4r", "aac", "adts", "aif", "aiff", "aifc", "amr", "ape", "au", "caf", "dss", "dvf", "gsm", "mka", "midi", "mid", "mmf", "mpc", "msv", "oga", "ogg", "opus", "ra", "ram", "raw", "rf64", "sln", "tta", "voc", "vox", "wav", "wma", "wv", "8svx", "weba"]);
+    const videoExtensions = new Set(["3g2", "3gp", "amv", "asf", "avi", "drc", "f4v", "flv", "m2v", "m2ts", "m4v", "mkv", "mng", "mov", "mp2", "mp4", "mpe", "mpeg", "mpg", "mpv", "mxf", "nsv", "ogg", "ogv", "qt", "rm", "rmvb", "roq", "svi", "vob", "webm", "wmv", "yuv"]);
     const inferFormat = (url, mime) => {
       const extension = new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
       if (extension && (audioExtensions.has(extension) || videoExtensions.has(extension))) return extension.toUpperCase();
@@ -482,8 +482,10 @@ async function scrapePage(config) {
       if (!source) return;
       const url = absolute(source);
       if (/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(url)) return;
-      const extension = new URL(url).pathname.split(".").pop()?.toLowerCase() || "";
-      const type = hintedType || (mimeType.startsWith("audio/") || audioExtensions.has(extension) ? "audio" : mimeType.startsWith("video/") || videoExtensions.has(extension) ? "video" : "");
+      const parsed = new URL(url);
+      const extension = parsed.pathname.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() || "";
+      const normalizedMime = (mimeType || "").split(";")[0].trim().toLowerCase();
+      const type = hintedType || (normalizedMime.startsWith("audio/") || audioExtensions.has(extension) ? "audio" : normalizedMime.startsWith("video/") || videoExtensions.has(extension) ? "video" : "");
       if (!["audio", "video"].includes(type)) return;
       const key = `${type}:${url}`;
       if (seen.has(key)) return;
@@ -507,16 +509,18 @@ async function scrapePage(config) {
       const typeHint = hint.includes("audio") ? "audio" : hint.includes("video") ? "video" : "";
       const mimeType = node.getAttribute("type") || "";
       const url = absolute(source);
-      const extension = new URL(url).pathname.split(".").pop()?.toLowerCase() || "";
-      const inferredType = typeHint || (videoExtensions.has(extension) ? "video" : audioExtensions.has(extension) ? "audio" : "");
+      const extension = new URL(url).pathname.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() || "";
+      const normalizedMime = mimeType.split(";")[0].trim().toLowerCase();
+      const inferredType = typeHint || (normalizedMime.startsWith("video/") || videoExtensions.has(extension) ? "video" : normalizedMime.startsWith("audio/") || audioExtensions.has(extension) ? "audio" : "");
       if (inferredType) addMedia(source, inferredType, mimeType, { Index: records.length + index + 1, Quality: inferQuality(source, node, null), Width: node.getAttribute("width") || "", Height: node.getAttribute("height") || "", Poster: "", DurationSeconds: "" });
     }
-    for (const [index, link] of deepQueryAll(document, "a[href]").entries()) {
-      const source = link.getAttribute("href") || "";
+    for (const [index, link] of deepQueryAll(document, "a[href], source[src], audio[src], video[src]").entries()) {
+      const source = link.getAttribute("href") || link.getAttribute("src") || "";
+      const mime = link.getAttribute("type") || "";
       let extension = "";
       try { extension = new URL(absolute(source)).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || ""; } catch { continue; }
-      const type = audioExtensions.has(extension) ? "audio" : videoExtensions.has(extension) ? "video" : "";
-      if (type === config.mode) addMedia(source, type, link.getAttribute("type") || "", { Index: records.length + index + 1, Name: link.getAttribute("download") || cleanText(link), Quality: inferQuality(source, link, null), Width: "", Height: "", Poster: "", DurationSeconds: "" });
+      const type = audioExtensions.has(extension) || mime.startsWith("audio/") ? "audio" : videoExtensions.has(extension) || mime.startsWith("video/") ? "video" : "";
+      if (type === config.mode) addMedia(source, type, mime, { Index: records.length + index + 1, Name: link.getAttribute("download") || cleanText(link), Quality: inferQuality(source, link, null), Width: "", Height: "", Poster: "", DurationSeconds: "" });
     }
     const desiredType = config.mode;
     return records.filter((record) => record.Type === desiredType).map((record, index) => ({ Index: record.Index || index + 1, ...record }));
