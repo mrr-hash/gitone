@@ -511,6 +511,13 @@ async function scrapePage(config) {
       const inferredType = typeHint || (videoExtensions.has(extension) ? "video" : audioExtensions.has(extension) ? "audio" : "");
       if (inferredType) addMedia(source, inferredType, mimeType, { Index: records.length + index + 1, Quality: inferQuality(source, node, null), Width: node.getAttribute("width") || "", Height: node.getAttribute("height") || "", Poster: "", DurationSeconds: "" });
     }
+    for (const [index, link] of deepQueryAll(document, "a[href]").entries()) {
+      const source = link.getAttribute("href") || "";
+      let extension = "";
+      try { extension = new URL(absolute(source)).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || ""; } catch { continue; }
+      const type = audioExtensions.has(extension) ? "audio" : videoExtensions.has(extension) ? "video" : "";
+      if (type === config.mode) addMedia(source, type, link.getAttribute("type") || "", { Index: records.length + index + 1, Name: link.getAttribute("download") || cleanText(link), Quality: inferQuality(source, link, null), Width: "", Height: "", Poster: "", DurationSeconds: "" });
+    }
     const desiredType = config.mode;
     return records.filter((record) => record.Type === desiredType).map((record, index) => ({ Index: record.Index || index + 1, ...record }));
   }
