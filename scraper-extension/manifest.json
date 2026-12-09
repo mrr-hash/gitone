@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "THE ONE — Ultimate Scrapper",
-  "version": "1.3.0",
-  "description": "THE ONE scans pages for structured content, direct media, and downloadable files.",
+  "version": "1.4.0",
+  "description": "THE ONE collects page content and detects directly exposed audio, video, and file sources.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

@@ -541,18 +541,18 @@ async function scrapePage(config) {
       records.push({ Type: type, MimeType: mimeType, Format: inferFormat(url, mimeType), Source: url, ...details });
     };
 
-    for (const [index, node] of deepQueryAll(document, "audio, video, audio source, video source").entries()) {
+    for (const [index, node] of deepQueryAll(document, "audio, video, audio source, video source, [data-audio], [data-video], [data-media], [data-src], [data-url]").entries()) {
       const media = node.matches("source") ? node.parentElement : node;
-      const source = node.getAttribute("src") || media?.currentSrc || media?.getAttribute("src") || "";
+      const source = node.currentSrc || node.getAttribute("src") || node.getAttribute("data-src") || node.getAttribute("data-url") || node.getAttribute("data-audio") || node.getAttribute("data-video") || node.getAttribute("data-media") || media?.currentSrc || media?.getAttribute("src") || "";
       const poster = media?.getAttribute("poster") || "";
       const mimeType = node.getAttribute("type") || media?.getAttribute("type") || "";
       const width = media?.tagName === "VIDEO" && (!node.matches("source") || node.src === media.currentSrc) ? media.videoWidth || "" : "";
       const height = media?.tagName === "VIDEO" && (!node.matches("source") || node.src === media.currentSrc) ? media.videoHeight || "" : "";
       addMedia(source, media?.tagName.toLowerCase(), mimeType, { Index: index + 1, Quality: inferQuality(source, node, media), Width: width, Height: height, Poster: poster ? absolute(poster) : "", DurationSeconds: Number.isFinite(media?.duration) ? media.duration : "" });
     }
-    const mediaHints = 'a[href], link[as="audio"][href], link[as="video"][href], meta[property="og:audio"], meta[property="og:video"], meta[property="og:audio:url"], meta[property="og:video:url"], meta[name="twitter:player:stream"]';
+    const mediaHints = 'a[href], link[as="audio"][href], link[as="video"][href], meta[property="og:audio"], meta[property="og:video"], meta[property="og:audio:url"], meta[property="og:video:url"], meta[name="twitter:player:stream"], [data-audio], [data-video], [data-media], [data-src], [data-url]';
     for (const [index, node] of deepQueryAll(document, mediaHints).entries()) {
-      const source = node.getAttribute("href") || node.getAttribute("content") || "";
+      const source = node.getAttribute("href") || node.getAttribute("content") || node.getAttribute("src") || node.getAttribute("data-src") || node.getAttribute("data-url") || node.getAttribute("data-audio") || node.getAttribute("data-video") || node.getAttribute("data-media") || "";
       const hint = (node.getAttribute("as") || node.getAttribute("property") || node.getAttribute("name") || "").toLowerCase();
       const typeHint = hint.includes("audio") ? "audio" : hint.includes("video") ? "video" : "";
       const mimeType = node.getAttribute("type") || "";
