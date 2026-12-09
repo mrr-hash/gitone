@@ -85,10 +85,12 @@ scrapeButton.addEventListener("click", async () => {
     downloadFilesButton.hidden = modeSelect.value !== "files";
     downloadFilesButton.disabled = modeSelect.value === "files";
     if (modeSelect.value === "files") updateFileDownloadLabel();
-    downloadMediaButton.hidden = modeSelect.value !== "media";
-    mediaActions.hidden = modeSelect.value !== "media";
-    downloadVideoButton.disabled = !records.some((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
-    downloadAudioButton.disabled = !records.some((record) => record.Type === "audio" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
+    downloadMediaButton.hidden = !["video", "audio"].includes(modeSelect.value);
+    mediaActions.hidden = !["video", "audio"].includes(modeSelect.value);
+    downloadVideoButton.hidden = modeSelect.value !== "video";
+    downloadAudioButton.hidden = modeSelect.value !== "audio";
+    downloadVideoButton.disabled = modeSelect.value !== "video" || !records.some((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
+    downloadAudioButton.disabled = modeSelect.value !== "audio" || !records.some((record) => record.Type === "audio" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
     document.querySelector("#video-count").textContent = `${records.filter((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record)).length} files found`;
     document.querySelector("#audio-count").textContent = `${records.filter((record) => record.Type === "audio" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record)).length} files found`;
     const failedText = scanResult.pagesFailed ? ` ${scanResult.pagesFailed} page request${scanResult.pagesFailed === 1 ? "" : "s"} could not be read.` : "";
@@ -102,7 +104,7 @@ scrapeButton.addEventListener("click", async () => {
 });
 
 downloadMediaButton.addEventListener("click", () => {
-  downloadableMedia = records.filter((record) => ["audio", "video"].includes(record.Type) && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record) && !/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(record.Source));
+  downloadableMedia = records.filter((record) => record.Type === modeSelect.value && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record) && !/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(record.Source));
   const unique = new Map(downloadableMedia.map((record) => [`${record.Type}:${record.Source}`, record]));
   downloadableMedia = [...unique.values()];
   renderMediaChoices();
@@ -433,7 +435,7 @@ async function scrapePage(config) {
       .filter((record) => record.URL);
   }
 
-  if (config.mode === "media") {
+  if (["video", "audio"].includes(config.mode)) {
     const seen = new Set();
     const records = [];
     const audioExtensions = new Set(["mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "weba"]);
@@ -484,7 +486,8 @@ async function scrapePage(config) {
       const inferredType = typeHint || (videoExtensions.has(extension) ? "video" : audioExtensions.has(extension) ? "audio" : "");
       if (inferredType) addMedia(source, inferredType, mimeType, { Index: records.length + index + 1, Quality: inferQuality(source, node, null), Width: node.getAttribute("width") || "", Height: node.getAttribute("height") || "", Poster: "", DurationSeconds: "" });
     }
-    return records.map((record, index) => ({ Index: record.Index || index + 1, ...record }));
+    const desiredType = config.mode;
+    return records.filter((record) => record.Type === desiredType).map((record, index) => ({ Index: record.Index || index + 1, ...record }));
   }
 
   if (config.mode === "files") {
