@@ -51,6 +51,7 @@ button:disabled { opacity: .45; cursor: default; }
 .audio-choice:not(:disabled) { border-color: #cce8df; background: #f0faf6; }
 .table-wrap { max-height: 190px; overflow: auto; border: 1px solid #e1e5ed; border-radius: 7px; background: white; }
 table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.file-select { width: 16px; height: 16px; accent-color: #5454ce; cursor: pointer; }
 th, td { max-width: 150px; padding: 6px 7px; border-bottom: 1px solid #edf0f5; text-align: left; overflow-wrap: anywhere; }
 th { position: sticky; top: 0; background: #f1f2fb; }
 td { color: #475569; }

@@ -83,6 +83,8 @@ scrapeButton.addEventListener("click", async () => {
     copyButton.disabled = false;
     downloadImagesButton.hidden = modeSelect.value !== "images";
     downloadFilesButton.hidden = modeSelect.value !== "files";
+    downloadFilesButton.disabled = modeSelect.value === "files";
+    if (modeSelect.value === "files") updateFileDownloadLabel();
     downloadMediaButton.hidden = modeSelect.value !== "media";
     mediaActions.hidden = modeSelect.value !== "media";
     downloadVideoButton.disabled = !records.some((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
@@ -220,12 +222,18 @@ async function refreshPresets(selected = "") {
 }
 
 downloadFilesButton.addEventListener("click", async () => {
-  const selected = records.find((record) => record.Source);
-  if (!selected) return setStatus("No direct downloadable file was found.", true);
-  try {
-    await chrome.downloads.download({ url: selected.Source, filename: `page-scrape-files/${selected.Name || "download"}`, saveAs: true });
-    setStatus(`Download started for ${selected.Name || "file"}.`);
-  } catch (error) { setStatus(error.message || "The file could not be downloaded.", true); }
+  const selectedIndexes = new Set([...document.querySelectorAll(".file-select:checked")].map((checkbox) => Number(checkbox.dataset.index)));
+  const selected = records.filter((record, index) => record.Source && selectedIndexes.has(Number(record.Index ?? index + 1)));
+  if (!selected.length) return setStatus("Select at least one file in the results table.", true);
+  let started = 0;
+  for (const record of selected) {
+    try {
+      const name = (record.Name || "download").replace(/[<>:"/\\|?*]/g, "_").slice(-120);
+      await chrome.downloads.download({ url: record.Source, filename: `page-scrape-files/${name}`, conflictAction: "uniquify" });
+      started++;
+    } catch { /* Continue with other selected files if one URL fails. */ }
+  }
+  setStatus(`Started ${started} of ${selected.length} selected file downloads.`, started === 0);
 });
 
 downloadImagesButton.addEventListener("click", async () => {
@@ -281,6 +289,9 @@ function parseFields(value) {
 
 function renderPreview(rows) {
   const table = document.querySelector("#preview");
+  if (modeSelect.value === "files") {
+    rows = rows.map((row, index) => ({ Select: `<input class="file-select" id="file-${row.Index ?? index + 1}" type="checkbox" aria-label="Select ${row.Name || "file"}">`, ...row }));
+  }
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   const head = document.createElement("thead");
   const headRow = document.createElement("tr");
@@ -295,12 +306,26 @@ function renderPreview(rows) {
     const tr = document.createElement("tr");
     for (const column of columns) {
       const td = document.createElement("td");
-      td.textContent = String(row[column] ?? "");
+      if (column === "Select" && modeSelect.value === "files") {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "file-select";
+        checkbox.dataset.index = String(row.Index ?? "");
+        checkbox.setAttribute("aria-label", `Select ${row.Name || "file"}`);
+        checkbox.addEventListener("change", updateFileDownloadLabel);
+        td.append(checkbox);
+      } else td.textContent = String(row[column] ?? "");
       tr.append(td);
     }
     body.append(tr);
   }
   table.replaceChildren(head, body);
+}
+
+function updateFileDownloadLabel() {
+  const count = document.querySelectorAll(".file-select:checked").length;
+  downloadFilesButton.textContent = count ? `Download ${count} selected` : "Select files to download";
+  downloadFilesButton.disabled = count === 0;
 }
 
 document.querySelector("#preview-filter").addEventListener("input", () => {
