@@ -48,7 +48,7 @@ button:disabled { opacity: .45; cursor: default; }
 .result-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .result-actions { display: flex; gap: 5px; }
 .download { color: #075fc4; background: #e4f0ff; padding: 7px 10px; }
-.media-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+.media-actions { display: grid; grid-template-columns: 1fr; gap: 9px; margin-top: 12px; }
 .media-choice { display: grid; gap: 4px; padding: 12px; text-align: left; border: 1px solid #dfe3f0; border-radius: 10px; background: #fff; color: #25304a; }
 .media-choice span { font-size: 13px; }
 .media-choice small { color: #64748b; font-size: 10px; font-weight: 400; }

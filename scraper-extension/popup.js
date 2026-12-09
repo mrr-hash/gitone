@@ -46,6 +46,9 @@ function updateExtensionState() {
 modeSelect.addEventListener("change", () => {
   customOptions.hidden = modeSelect.value !== "custom";
   textOptions.hidden = modeSelect.value !== "text";
+  mediaActions.hidden = !["video", "audio"].includes(modeSelect.value);
+  downloadVideoButton.hidden = modeSelect.value !== "video";
+  downloadAudioButton.hidden = modeSelect.value !== "audio";
   if (modeSelect.value === "custom" && !presetList.dataset.loaded) refreshPresets().then(() => { presetList.dataset.loaded = "true"; });
 });
 
@@ -92,7 +95,9 @@ scrapeButton.addEventListener("click", async () => {
     const scanResult = injected.result || { records: [], pagesVisited: 1, pagesFailed: 0, robotsBlocked: 0 };
     records = scanResult.records || [];
     if (!records.length) {
-      setStatus(`No data found across ${scanResult.pagesVisited} page${scanResult.pagesVisited === 1 ? "" : "s"}. Try another collection type or selector.`);
+      setStatus(modeSelect.value === "audio" || modeSelect.value === "video"
+        ? `No direct ${modeSelect.value} files were found. This page may load media through a player or stream that does not expose a downloadable file.`
+        : `No data found across ${scanResult.pagesVisited} page${scanResult.pagesVisited === 1 ? "" : "s"}. Try another collection type or selector.`);
       return;
     }
     renderPreview(records);
