@@ -1,11 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "The One — Web Scraper",
-  "version": "1.0.0",
-  "description": "Scrape text, tables, links, images, and other data from the current page.",
-  "permissions": ["activeTab", "scripting", "downloads"],
+  "name": "THE ONE — Ultimate Scrapper",
+  "version": "1.2.5",
+  "description": "THE ONE Ultimate Scrapper collects page data with flexible extraction and export tools.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["activeTab", "scripting", "downloads", "storage", "clipboardWrite"],
   "action": {
-    "default_title": "The One — Web Scraper",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_title": "THE ONE — Ultimate Scrapper",
     "default_popup": "popup.html"
   }
 }

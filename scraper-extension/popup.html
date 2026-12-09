@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The One — Web Scraper</title>
+  <title>THE ONE — Ultimate Scrapper</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main>
     <header>
       <img class="brand-logo" src="logo.svg" alt="">
-      <div><h1>The One</h1><p>Web scraper · collect from this tab</p></div>
+      <div><h1>THE ONE</h1><p>Ultimate Scrapper</p></div>
     </header>
 
-    <label for="mode">What do you want to collect?</label>
+    <section class="form-section">
+    <label for="mode">Choose what to collect</label>
     <select id="mode">
       <option value="text">Text</option>
       <option value="headings">Headings</option>
@@ -21,12 +22,16 @@
       <option value="links">Links</option>
       <option value="images">Images</option>
       <option value="media">Audio and video</option>
+      <option value="files">Downloadable files</option>
       <option value="emails">Email addresses</option>
       <option value="phones">Phone numbers</option>
       <option value="prices">Prices</option>
       <option value="metadata">Page metadata</option>
+      <option value="structured">Structured data (JSON-LD)</option>
+      <option value="forms">Form fields</option>
       <option value="custom">Custom data (CSS)</option>
     </select>
+    </section>
 
     <section id="text-options" class="custom-options">
       <label for="text-selector">Text elements selector</label>
@@ -35,6 +40,10 @@
     </section>
 
     <section id="custom-options" class="custom-options" hidden>
+      <div class="preset-panel">
+        <div class="preset-topline"><strong>Reusable setup</strong><select id="preset-list" aria-label="Saved setups"><option value="">Choose a saved setup</option></select></div>
+        <div class="preset-save"><input id="preset-name" type="text" placeholder="Name this setup"><button id="save-preset" class="quiet">Save</button><button id="delete-preset" class="quiet danger" disabled>Delete</button></div>
+      </div>
       <label for="item-selector">One selector for each record</label>
       <input id="item-selector" type="text" placeholder="article.product">
       <p class="hint">Select the repeated item on the page.</p>
@@ -43,20 +52,53 @@
       <p class="hint">Value types: text, html, href, src, value, or attr:data-id. Leave type blank for automatic text/link/image values. Leave record selector empty to collect one page record.</p>
     </section>
 
+    <section class="form-section options-section"><h2>Scan options</h2>
+    <label class="scan-toggle"><input id="auto-scroll" type="checkbox"><span><strong>Load more page content</strong><small>Scroll the page to reveal lazy-loaded items before scanning.</small></span></label>
+    <label class="scan-toggle"><input id="crawl-site" type="checkbox"><span><strong>Follow links on this site</strong><small>Visit same-origin HTML pages with read-only requests; subdomains stay out.</small></span></label>
+    <div id="crawl-options" class="crawl-options" hidden>
+      <label for="page-limit">Maximum pages (including this page)</label>
+      <select id="page-limit"><option value="10">10 pages</option><option value="25" selected>25 pages</option><option value="50">50 pages</option><option value="100">100 pages</option></select>
+      <label for="crawl-prefix">Limit to a path prefix (optional)</label>
+      <input id="crawl-prefix" type="text" placeholder="/blog/">
+      <label for="crawl-delay">Pause between pages</label>
+      <select id="crawl-delay"><option value="400">0.4 seconds</option><option value="800" selected>0.8 seconds</option><option value="1500">1.5 seconds</option><option value="3000">3 seconds</option></select>
+      <p class="hint">Follows same-origin links only and honors robots.txt. Content from JavaScript-only pages may not appear.</p>
+    </div>
+    <label class="scan-toggle"><input id="deduplicate" type="checkbox" checked><span><strong>Remove duplicate rows</strong><small>Keep one copy of identical records in the export.</small></span></label>
+    </section>
+
+    <div id="media-actions" class="media-actions" hidden>
+      <button id="download-video" class="media-choice video-choice" type="button"><span>▶ Video</span><small id="video-count">Scan to find files</small></button>
+      <button id="download-audio" class="media-choice audio-choice" type="button"><span>♫ Audio</span><small id="audio-count">Scan to find files</small></button>
+    </div>
     <div class="actions">
       <button id="scrape" class="primary">Apply &amp; Scrape</button>
       <select id="format" aria-label="Download format">
         <option value="csv">CSV</option>
+        <option value="tsv">TSV</option>
         <option value="json">JSON</option>
       </select>
     </div>
     <div id="status" class="status" role="status">Ready to scan the current page.</div>
     <section id="results" hidden>
-      <div class="result-heading"><strong id="count"></strong><div class="result-actions"><button id="download-images" class="download" hidden>Save images</button><button id="download" class="download" disabled>Download data</button></div></div>
+      <div class="result-heading"><strong id="count"></strong><div class="result-actions"><button id="copy" class="quiet" disabled>Copy</button><button id="download-files" class="download" hidden>Download selected file</button><button id="download-images" class="download" hidden>Save images</button><button id="download-media" class="download" hidden>Save media</button><button id="download" class="download" disabled>Download data</button></div></div>
+      <input id="preview-filter" class="preview-filter" type="search" placeholder="Filter preview rows…" aria-label="Filter preview rows">
       <div class="table-wrap"><table id="preview"></table></div>
     </section>
     <footer>Only the page you choose is read. Results stay on your computer.</footer>
   </main>
+  <dialog id="media-dialog" class="media-dialog">
+    <form method="dialog">
+      <h2>Save media from this page</h2>
+      <p>Choose a directly exposed source. Available quality and formats depend on the page.</p>
+      <label for="media-kind">Media type</label>
+      <select id="media-kind"><option value="video">Video</option><option value="audio">Audio</option></select>
+      <label for="media-file">Detected media</label>
+      <select id="media-file"></select>
+      <p id="media-note" class="hint">Only files and variants directly exposed by the page are available.</p>
+      <div class="dialog-actions"><button value="cancel" class="quiet">Cancel</button><button id="save-media-file" type="button" class="primary" disabled>Download original</button></div>
+    </form>
+  </dialog>
   <script src="popup.js"></script>
 </body>
 </html>

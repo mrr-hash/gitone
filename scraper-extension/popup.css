@@ -1,16 +1,36 @@
 :root { color-scheme: light; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #1e293b; background: #f7f8fc; }
 * { box-sizing: border-box; }
-body { width: 370px; min-height: 300px; margin: 0; }
-main { padding: 18px; }
+body { width: 390px; min-height: 300px; margin: 0; }
+main { padding: 16px; }
 header { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; }
 .brand-logo { display: block; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; }
 h1 { margin: 0; font-size: 17px; letter-spacing: -.2px; }
 header p, .hint { margin: 2px 0 0; color: #64748b; font-size: 11px; }
 label { display: block; margin: 13px 0 5px; font-weight: 600; }
+.form-section { margin-bottom: 12px; padding: 12px; border: 1px solid #e4e8f1; border-radius: 12px; background: #fff; }
+.form-section > label:first-child { margin-top: 0; }
+.options-section h2 { margin: 0; color: #475569; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.options-section .scan-toggle { margin: 8px 0 0; }
 select, input, textarea { width: 100%; border: 1px solid #d7dce7; border-radius: 8px; background: white; color: #1e293b; padding: 9px 10px; font: inherit; outline: none; }
 select:focus, input:focus, textarea:focus { border-color: #7777e7; box-shadow: 0 0 0 2px #5b5bd622; }
 textarea { resize: vertical; }
 .custom-options { padding: 3px 0 0; }
+.preset-panel { margin: 9px 0 12px; padding: 10px; border: 1px solid #e0e3f1; border-radius: 10px; background: #f1f1ff; }
+.preset-topline { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 7px; font-size: 11px; }
+.preset-topline select { width: 190px; padding: 6px 7px; font-size: 11px; }
+.preset-save { display: flex; gap: 5px; }
+.preset-save input { min-width: 0; padding: 7px; font-size: 11px; }
+.quiet { padding: 7px 9px; color: #4b50a6; background: #e9eaff; font-size: 11px; }
+.quiet:hover:not(:disabled) { background: #dfe1ff; }
+.quiet.danger { color: #a33e3e; }
+.scan-toggle { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0 4px; padding: 10px; border: 1px solid #e8ebf2; border-radius: 9px; background: #fafbfe; cursor: pointer; }
+.scan-toggle input { width: auto; margin: 2px 0 0; accent-color: #5454ce; }
+.scan-toggle span { display: grid; gap: 2px; }
+.scan-toggle strong { font-size: 12px; }
+.scan-toggle small { color: #64748b; font-size: 10px; font-weight: 400; }
+.crawl-options { padding: 0 10px 8px; }
+.crawl-options label { margin-top: 7px; }
+.preview-filter { margin: 0 0 8px; padding: 7px 9px; }
 .actions { display: flex; gap: 8px; margin-top: 15px; }
 button { border: 0; border-radius: 8px; padding: 9px 13px; font: inherit; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
@@ -23,9 +43,22 @@ button:disabled { opacity: .45; cursor: default; }
 .result-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .result-actions { display: flex; gap: 5px; }
 .download { color: #4545b8; background: #ededff; padding: 7px 10px; }
+.media-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+.media-choice { display: grid; gap: 4px; padding: 12px; text-align: left; border: 1px solid #dfe3f0; border-radius: 10px; background: #fff; color: #25304a; }
+.media-choice span { font-size: 13px; }
+.media-choice small { color: #64748b; font-size: 10px; font-weight: 400; }
+.video-choice:not(:disabled) { border-color: #d2d7ff; background: #f3f4ff; }
+.audio-choice:not(:disabled) { border-color: #cce8df; background: #f0faf6; }
 .table-wrap { max-height: 190px; overflow: auto; border: 1px solid #e1e5ed; border-radius: 7px; background: white; }
 table { width: 100%; border-collapse: collapse; font-size: 11px; }
 th, td { max-width: 150px; padding: 6px 7px; border-bottom: 1px solid #edf0f5; text-align: left; overflow-wrap: anywhere; }
 th { position: sticky; top: 0; background: #f1f2fb; }
 td { color: #475569; }
+.media-dialog { width: min(350px, calc(100vw - 28px)); padding: 17px; border: 1px solid #dce1eb; border-radius: 13px; color: #1e293b; box-shadow: 0 18px 50px #18213b33; }
+.media-dialog::backdrop { background: #17203380; }
+.media-dialog h2 { margin: 0 0 6px; font-size: 16px; }
+.media-dialog p { margin: 0 0 12px; color: #64748b; font-size: 11px; }
+.media-dialog label { margin-top: 12px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px; }
+.dialog-actions .primary { flex: initial; }
 footer { margin-top: 13px; color: #8993a5; font-size: 10px; }

@@ -3,29 +3,64 @@ const customOptions = document.querySelector("#custom-options");
 const scrapeButton = document.querySelector("#scrape");
 const downloadButton = document.querySelector("#download");
 const downloadImagesButton = document.querySelector("#download-images");
+const downloadFilesButton = document.querySelector("#download-files");
+const downloadMediaButton = document.querySelector("#download-media");
+const downloadVideoButton = document.querySelector("#download-video");
+const downloadAudioButton = document.querySelector("#download-audio");
+const mediaActions = document.querySelector("#media-actions");
+const mediaDialog = document.querySelector("#media-dialog");
+const mediaFileSelect = document.querySelector("#media-file");
+const mediaKindSelect = document.querySelector("#media-kind");
+const saveMediaButton = document.querySelector("#save-media-file");
+const copyButton = document.querySelector("#copy");
+const presetList = document.querySelector("#preset-list");
 const statusBox = document.querySelector("#status");
 const resultsBox = document.querySelector("#results");
 const textOptions = document.querySelector("#text-options");
 let records = [];
+let pageTitle = "page";
+let downloadableMedia = [];
+let visibleMedia = [];
+
+refreshPresets();
 
 modeSelect.addEventListener("change", () => {
   customOptions.hidden = modeSelect.value !== "custom";
   textOptions.hidden = modeSelect.value !== "text";
 });
 
+document.querySelector("#crawl-site").addEventListener("change", (event) => {
+  document.querySelector("#crawl-options").hidden = !event.target.checked;
+});
+
 scrapeButton.addEventListener("click", async () => {
-  setStatus("Scanning the current page…");
+  const crawling = document.querySelector("#crawl-site").checked;
+  const maxPages = Number(document.querySelector("#page-limit").value);
+  setStatus(crawling ? `Scanning up to ${maxPages} same-site pages…` : document.querySelector("#auto-scroll").checked ? "Loading page content, then scanning…" : "Scanning the current page…");
   scrapeButton.disabled = true;
   downloadButton.disabled = true;
+  copyButton.disabled = true;
   downloadImagesButton.hidden = true;
+  downloadFilesButton.hidden = true;
+  downloadMediaButton.hidden = true;
+  mediaActions.hidden = true;
   resultsBox.hidden = true;
+  records = [];
+  document.querySelector("#preview-filter").value = "";
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error("No active tab was found.");
+    pageTitle = tab.title || "page";
     const config = {
       mode: modeSelect.value,
       itemSelector: document.querySelector("#item-selector").value.trim(),
       textSelector: document.querySelector("#text-selector").value.trim(),
+      autoScroll: document.querySelector("#auto-scroll").checked,
+      crawl: crawling,
+      maxPages,
+      crawlPrefix: document.querySelector("#crawl-prefix").value.trim(),
+      crawlDelay: Number(document.querySelector("#crawl-delay").value),
+      removeDuplicates: document.querySelector("#deduplicate").checked,
       fields: parseFields(document.querySelector("#fields").value)
     };
     const [injected] = await chrome.scripting.executeScript({
@@ -33,22 +68,164 @@ scrapeButton.addEventListener("click", async () => {
       func: scrapePage,
       args: [config]
     });
-    records = injected.result || [];
+    const scanResult = injected.result || { records: [], pagesVisited: 1, pagesFailed: 0, robotsBlocked: 0 };
+    records = scanResult.records || [];
     if (!records.length) {
-      setStatus("No data found. Try another collection type or CSS selector.");
+      setStatus(`No data found across ${scanResult.pagesVisited} page${scanResult.pagesVisited === 1 ? "" : "s"}. Try another collection type or selector.`);
       return;
     }
     renderPreview(records);
-    document.querySelector("#count").textContent = `${records.length} record${records.length === 1 ? "" : "s"} found`;
+    const fieldCount = new Set(records.flatMap((record) => Object.keys(record))).size;
+    const pageCount = scanResult.pagesVisited || new Set(records.map((record) => record.SourcePage).filter(Boolean)).size || 1;
+    document.querySelector("#count").textContent = `${records.length.toLocaleString()} records · ${fieldCount} fields`;
     resultsBox.hidden = false;
     downloadButton.disabled = false;
+    copyButton.disabled = false;
     downloadImagesButton.hidden = modeSelect.value !== "images";
-    setStatus("Preview ready. Download when it looks right.");
+    downloadFilesButton.hidden = modeSelect.value !== "files";
+    downloadMediaButton.hidden = modeSelect.value !== "media";
+    mediaActions.hidden = modeSelect.value !== "media";
+    downloadVideoButton.disabled = !records.some((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
+    downloadAudioButton.disabled = !records.some((record) => record.Type === "audio" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record));
+    document.querySelector("#video-count").textContent = `${records.filter((record) => record.Type === "video" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record)).length} files found`;
+    document.querySelector("#audio-count").textContent = `${records.filter((record) => record.Type === "audio" && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record)).length} files found`;
+    const failedText = scanResult.pagesFailed ? ` ${scanResult.pagesFailed} page request${scanResult.pagesFailed === 1 ? "" : "s"} could not be read.` : "";
+    const robotsText = scanResult.robotsBlocked ? ` ${scanResult.robotsBlocked} page${scanResult.robotsBlocked === 1 ? " was" : "s were"} skipped by robots.txt.` : "";
+    setStatus(`Preview ready from ${pageCount} page${pageCount === 1 ? "" : "s"}.${failedText}${robotsText}`);
   } catch (error) {
     setStatus(error.message || "Could not read this page. Open a regular website and try again.", true);
   } finally {
     scrapeButton.disabled = false;
   }
+});
+
+downloadMediaButton.addEventListener("click", () => {
+  downloadableMedia = records.filter((record) => ["audio", "video"].includes(record.Type) && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record) && !/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(record.Source));
+  const unique = new Map(downloadableMedia.map((record) => [`${record.Type}:${record.Source}`, record]));
+  downloadableMedia = [...unique.values()];
+  renderMediaChoices();
+  mediaDialog.showModal();
+});
+
+downloadVideoButton.addEventListener("click", () => openMediaPicker("video"));
+downloadAudioButton.addEventListener("click", () => openMediaPicker("audio"));
+
+function openMediaPicker(kind) {
+  downloadableMedia = records.filter((record) => ["audio", "video"].includes(record.Type) && /^https?:\/\//i.test(record.Source) && mediaFileExtension(record) && !/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(record.Source));
+  const unique = new Map(downloadableMedia.map((record) => [`${record.Type}:${record.Source}`, record]));
+  downloadableMedia = [...unique.values()];
+  mediaKindSelect.value = kind;
+  renderMediaChoices();
+  mediaDialog.showModal();
+}
+
+mediaKindSelect.addEventListener("change", renderMediaChoices);
+
+function renderMediaChoices() {
+  const kind = mediaKindSelect.value;
+  visibleMedia = downloadableMedia.filter((record) => record.Type === kind);
+  mediaFileSelect.replaceChildren();
+  visibleMedia.forEach((record, index) => {
+    const address = new URL(record.Source);
+    const quality = record.Quality || (record.Width && record.Height ? `${record.Height}p` : "");
+    const duration = Number.isFinite(Number(record.DurationSeconds)) && Number(record.DurationSeconds) > 0
+      ? `${Math.floor(record.DurationSeconds / 60)}:${String(Math.floor(record.DurationSeconds % 60)).padStart(2, "0")}` : "";
+    const parts = [record.Type, quality, record.Format || mediaFileExtension(record).toUpperCase(), duration];
+    const label = `${parts.filter(Boolean).join(" · ")} · ${address.hostname}${address.pathname}`;
+    mediaFileSelect.add(new Option(label.slice(0, 120), String(index)));
+  });
+  const hasDirectMedia = visibleMedia.length > 0;
+  mediaFileSelect.disabled = !hasDirectMedia;
+  saveMediaButton.disabled = !hasDirectMedia;
+  document.querySelector("#media-note").textContent = hasDirectMedia
+    ? "Downloads the selected original file. No audio extraction or format conversion is performed."
+    : `No direct ${kind} file with a recognizable format is exposed on this page.`;
+}
+
+saveMediaButton.addEventListener("click", async () => {
+  const selected = visibleMedia[Number(mediaFileSelect.value)];
+  if (!selected) return;
+  saveMediaButton.disabled = true;
+  try {
+    const parsed = new URL(selected.Source);
+    let filename = decodeURIComponent(parsed.pathname.split("/").pop() || "media").replace(/[<>:"/\\|?*]/g, "_").slice(-120);
+    const extension = mediaFileExtension(selected);
+    if (!/\.[a-z0-9]{2,5}$/i.test(filename)) filename = `${filename || "media"}.${extension}`;
+    await chrome.downloads.download({ url: selected.Source, filename: `page-scrape-media/${filename || "media"}`, saveAs: true });
+    mediaDialog.close();
+    setStatus("Media download started in its original format.");
+  } catch (error) {
+    document.querySelector("#media-note").textContent = error.message || "The media URL could not be downloaded.";
+  } finally {
+    saveMediaButton.disabled = downloadableMedia.length === 0;
+  }
+});
+
+function mediaFileExtension(media) {
+  const supported = new Set(["mp4", "m4v", "mkv", "webm", "mov", "avi", "ogv", "mpeg", "mpg", "3gp", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "weba"]);
+  try {
+    const pathExtension = new URL(media.Source).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+    if (pathExtension && supported.has(pathExtension)) return pathExtension;
+  } catch { return ""; }
+  const mimeExtensions = {
+    "video/mp4": "mp4", "video/x-matroska": "mkv", "video/mkv": "mkv", "video/webm": "webm", "video/ogg": "ogv", "video/quicktime": "mov", "video/x-msvideo": "avi", "video/3gpp": "3gp",
+    "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/wav": "wav", "audio/x-wav": "wav", "audio/flac": "flac", "audio/opus": "opus", "audio/webm": "weba"
+  };
+  return mimeExtensions[(media.MimeType || "").split(";")[0].trim().toLowerCase()] || "";
+}
+
+document.querySelector("#save-preset").addEventListener("click", async () => {
+  const name = document.querySelector("#preset-name").value.trim();
+  const fields = parseFields(document.querySelector("#fields").value);
+  if (!name || !fields.length) return setStatus("Enter a setup name and at least one valid field.", true);
+  const { scraperPresets = {} } = await chrome.storage.local.get("scraperPresets");
+  scraperPresets[name] = { itemSelector: document.querySelector("#item-selector").value.trim(), fields: document.querySelector("#fields").value };
+  await chrome.storage.local.set({ scraperPresets });
+  await refreshPresets(name);
+  setStatus(`Saved setup: ${name}`);
+});
+
+presetList.addEventListener("change", async () => {
+  const { scraperPresets = {} } = await chrome.storage.local.get("scraperPresets");
+  const preset = scraperPresets[presetList.value];
+  if (!preset) return;
+  document.querySelector("#item-selector").value = preset.itemSelector || "";
+  document.querySelector("#fields").value = preset.fields || "";
+  document.querySelector("#preset-name").value = presetList.value;
+  modeSelect.value = "custom";
+  modeSelect.dispatchEvent(new Event("change"));
+  document.querySelector("#delete-preset").disabled = false;
+  setStatus(`Loaded setup: ${presetList.value}`);
+});
+
+document.querySelector("#delete-preset").addEventListener("click", async () => {
+  const name = presetList.value;
+  if (!name) return;
+  const { scraperPresets = {} } = await chrome.storage.local.get("scraperPresets");
+  delete scraperPresets[name];
+  await chrome.storage.local.set({ scraperPresets });
+  await refreshPresets();
+  document.querySelector("#preset-name").value = "";
+  setStatus(`Deleted setup: ${name}`);
+});
+
+async function refreshPresets(selected = "") {
+  const { scraperPresets = {} } = await chrome.storage.local.get("scraperPresets");
+  presetList.replaceChildren(new Option("Choose a saved setup", ""));
+  for (const name of Object.keys(scraperPresets).sort((a, b) => a.localeCompare(b))) {
+    presetList.add(new Option(name, name));
+  }
+  presetList.value = selected;
+  document.querySelector("#delete-preset").disabled = !selected;
+}
+
+downloadFilesButton.addEventListener("click", async () => {
+  const selected = records.find((record) => record.Source);
+  if (!selected) return setStatus("No direct downloadable file was found.", true);
+  try {
+    await chrome.downloads.download({ url: selected.Source, filename: `page-scrape-files/${selected.Name || "download"}`, saveAs: true });
+    setStatus(`Download started for ${selected.Name || "file"}.`);
+  } catch (error) { setStatus(error.message || "The file could not be downloaded.", true); }
 });
 
 downloadImagesButton.addEventListener("click", async () => {
@@ -71,17 +248,27 @@ downloadImagesButton.addEventListener("click", async () => {
 downloadButton.addEventListener("click", async () => {
   if (!records.length) return;
   const format = document.querySelector("#format").value;
-  const content = format === "json" ? JSON.stringify(records, null, 2) : toCsv(records);
-  const mime = format === "json" ? "application/json" : "text/csv;charset=utf-8";
+  const content = format === "json" ? JSON.stringify(records, null, 2) : toDelimited(records, format === "tsv" ? "\t" : ",");
+  const mime = format === "json" ? "application/json" : format === "tsv" ? "text/tab-separated-values;charset=utf-8" : "text/csv;charset=utf-8";
   const blobUrl = URL.createObjectURL(new Blob(["\uFEFF", content], { type: mime }));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const safeTitle = pageTitle.replace(/[<>:"/\\|?*]/g, "_").trim().slice(0, 70) || "page";
   try {
-    await chrome.downloads.download({ url: blobUrl, filename: `page-scrape-${stamp}.${format}`, saveAs: true });
+    await chrome.downloads.download({ url: blobUrl, filename: `${safeTitle}-scrape-${stamp}.${format}`, saveAs: true });
     setStatus("Download started.");
   } catch (error) {
     setStatus(error.message || "Download failed.", true);
   } finally {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  }
+});
+
+copyButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(records, null, 2));
+    setStatus("Copied results as JSON.");
+  } catch {
+    setStatus("Could not copy to clipboard. Use Download data instead.", true);
   }
 });
 
@@ -116,10 +303,16 @@ function renderPreview(rows) {
   table.replaceChildren(head, body);
 }
 
-function toCsv(rows) {
+document.querySelector("#preview-filter").addEventListener("input", () => {
+  const query = document.querySelector("#preview-filter").value.trim().toLowerCase();
+  const filtered = query ? records.filter((row) => Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query))) : records;
+  renderPreview(filtered);
+});
+
+function toDelimited(rows, delimiter) {
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-  return [columns.map(quote).join(","), ...rows.map((row) => columns.map((key) => quote(row[key])).join(","))].join("\r\n");
+  return [columns.map(quote).join(delimiter), ...rows.map((row) => columns.map((key) => quote(row[key])).join(delimiter))].join("\r\n");
 }
 
 function setStatus(message, isError = false) {
@@ -128,8 +321,24 @@ function setStatus(message, isError = false) {
 }
 
 // This function runs in the page, so it must not depend on variables outside it.
-function scrapePage(config) {
+async function scrapePage(config) {
+  let document = window.document;
+  let currentPageUrl = location.href;
+  const deepQueryAll = (root, selector) => {
+    const matches = [];
+    const seenRoots = new Set();
+    const visit = (scope) => {
+      if (!scope || seenRoots.has(scope)) return;
+      seenRoots.add(scope);
+      matches.push(...scope.querySelectorAll(selector));
+      for (const element of scope.querySelectorAll("*")) if (element.shadowRoot) visit(element.shadowRoot);
+    };
+    visit(root);
+    return [...new Set(matches)];
+  };
+  const deepQueryOne = (root, selector) => deepQueryAll(root, selector)[0] || null;
   const cleanText = (node) => (node?.innerText || node?.textContent || "").trim().replace(/\s+/g, " ");
+  const pageText = () => [document.body?.innerText || document.body?.textContent || "", ...deepQueryAll(document, "*").filter((element) => element.shadowRoot).map((element) => element.shadowRoot.innerText || element.shadowRoot.textContent || "")].join(" ");
   const absolute = (value) => {
     try { return new URL(value, document.baseURI).href; } catch { return value || ""; }
   };
@@ -145,19 +354,36 @@ function scrapePage(config) {
     return cleanText(node);
   };
 
+  if (config.autoScroll) {
+    const originalX = window.scrollX;
+    const originalY = window.scrollY;
+    let stableHeight = 0;
+    for (let step = 0; step < 18; step++) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      const height = document.documentElement.scrollHeight;
+      stableHeight = height === stableHeight ? stableHeight + 1 : 0;
+      if (stableHeight >= 3) break;
+    }
+    window.scrollTo(originalX, originalY);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  const extractPage = (pageUrl) => {
+    currentPageUrl = pageUrl;
   if (config.mode === "text") {
     const selector = config.textSelector || "h1, h2, h3, p, li, blockquote, figcaption";
-    return [...document.querySelectorAll(selector)].map((node, index) => ({ Index: index + 1, Element: node.tagName.toLowerCase(), Text: cleanText(node) }))
+    return deepQueryAll(document, selector).map((node, index) => ({ Index: index + 1, Element: node.tagName.toLowerCase(), Text: cleanText(node) }))
       .filter((record) => record.Text);
   }
 
   if (config.mode === "headings") {
-    return [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((node, index) => ({ Index: index + 1, Level: node.tagName.toLowerCase(), Text: cleanText(node) }))
+    return deepQueryAll(document, "h1, h2, h3, h4, h5, h6").map((node, index) => ({ Index: index + 1, Level: node.tagName.toLowerCase(), Text: cleanText(node) }))
       .filter((record) => record.Text);
   }
 
   if (config.mode === "tables") {
-    return [...document.querySelectorAll("table")].flatMap((table, tableIndex) => {
+    return deepQueryAll(document, "table").flatMap((table, tableIndex) => {
       const rows = [...table.querySelectorAll("tr")];
       if (!rows.length) return [];
       let headers = [...rows[0].querySelectorAll("th")].map(cleanText);
@@ -173,36 +399,134 @@ function scrapePage(config) {
   }
 
   if (config.mode === "links") {
-    return [...document.querySelectorAll("a[href]")].map((link) => ({ Text: cleanText(link), URL: absolute(link.getAttribute("href")) }))
+    return deepQueryAll(document, "a[href]").map((link) => ({ Text: cleanText(link), URL: absolute(link.getAttribute("href")) }))
       .filter((record) => record.Text || record.URL);
   }
 
   if (config.mode === "images") {
-    return [...document.images].map((image, index) => ({ Index: index + 1, Alt: image.alt || "", Title: image.title || "", Width: image.naturalWidth || image.width || "", Height: image.naturalHeight || image.height || "", URL: absolute(image.currentSrc || image.getAttribute("src")) }))
+    return deepQueryAll(document, "img").map((image, index) => ({ Index: index + 1, Alt: image.alt || "", Title: image.title || "", Width: image.naturalWidth || image.width || "", Height: image.naturalHeight || image.height || "", URL: absolute(image.currentSrc || image.getAttribute("src")) }))
       .filter((record) => record.URL);
   }
 
   if (config.mode === "media") {
-    return [...document.querySelectorAll("audio, video, audio source, video source")].map((node, index) => {
+    const seen = new Set();
+    const records = [];
+    const audioExtensions = new Set(["mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "weba"]);
+    const videoExtensions = new Set(["mp4", "m4v", "mkv", "webm", "mov", "avi", "ogv", "mpeg", "mpg", "3gp"]);
+    const inferFormat = (url, mime) => {
+      const extension = new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+      if (extension && (audioExtensions.has(extension) || videoExtensions.has(extension))) return extension.toUpperCase();
+      const type = (mime || "").split(";")[0].trim().toLowerCase();
+      return ({ "video/mp4": "MP4", "video/x-matroska": "MKV", "video/mkv": "MKV", "video/webm": "WEBM", "video/quicktime": "MOV", "video/x-msvideo": "AVI", "audio/mpeg": "MP3", "audio/mp4": "M4A", "audio/aac": "AAC", "audio/ogg": "OGG", "audio/wav": "WAV", "audio/x-wav": "WAV", "audio/flac": "FLAC", "audio/opus": "OPUS", "audio/webm": "WEBA" })[type] || "";
+    };
+    const inferQuality = (source, node, media) => {
+      const explicit = [node.getAttribute("label"), node.getAttribute("data-quality"), node.getAttribute("data-res"), node.getAttribute("res"), cleanText(node), source].filter(Boolean).join(" ");
+      const match = explicit.match(/\b(144|240|360|480|540|720|1080|1440|2160)p\b/i);
+      if (match) return `${match[1]}p`;
+      const activeSource = !node.matches("source") || node.src === media?.currentSrc;
+      return activeSource && media?.tagName === "VIDEO" && media.videoHeight ? `${media.videoHeight}p` : "";
+    };
+    const addMedia = (source, hintedType = "", mimeType = "", details = {}) => {
+      if (!source) return;
+      const url = absolute(source);
+      if (/\.(?:m3u8|mpd|m4s|ts)(?:$|[?#])/i.test(url)) return;
+      const extension = new URL(url).pathname.split(".").pop()?.toLowerCase() || "";
+      const type = hintedType || (mimeType.startsWith("audio/") || audioExtensions.has(extension) ? "audio" : mimeType.startsWith("video/") || videoExtensions.has(extension) ? "video" : "");
+      if (!["audio", "video"].includes(type)) return;
+      const key = `${type}:${url}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      records.push({ Type: type, MimeType: mimeType, Format: inferFormat(url, mimeType), Source: url, ...details });
+    };
+
+    for (const [index, node] of deepQueryAll(document, "audio, video, audio source, video source").entries()) {
       const media = node.matches("source") ? node.parentElement : node;
       const source = node.getAttribute("src") || media?.currentSrc || media?.getAttribute("src") || "";
-      return { Index: index + 1, Type: media?.tagName.toLowerCase() || "media", Source: absolute(source), Poster: absolute(media?.getAttribute("poster") || ""), DurationSeconds: Number.isFinite(media?.duration) ? media.duration : "" };
-    }).filter((record) => record.Source);
+      const poster = media?.getAttribute("poster") || "";
+      const mimeType = node.getAttribute("type") || media?.getAttribute("type") || "";
+      const width = media?.tagName === "VIDEO" && (!node.matches("source") || node.src === media.currentSrc) ? media.videoWidth || "" : "";
+      const height = media?.tagName === "VIDEO" && (!node.matches("source") || node.src === media.currentSrc) ? media.videoHeight || "" : "";
+      addMedia(source, media?.tagName.toLowerCase(), mimeType, { Index: index + 1, Quality: inferQuality(source, node, media), Width: width, Height: height, Poster: poster ? absolute(poster) : "", DurationSeconds: Number.isFinite(media?.duration) ? media.duration : "" });
+    }
+    const mediaHints = 'a[href], link[as="audio"][href], link[as="video"][href], meta[property="og:audio"], meta[property="og:video"], meta[property="og:audio:url"], meta[property="og:video:url"], meta[name="twitter:player:stream"]';
+    for (const [index, node] of deepQueryAll(document, mediaHints).entries()) {
+      const source = node.getAttribute("href") || node.getAttribute("content") || "";
+      const hint = (node.getAttribute("as") || node.getAttribute("property") || node.getAttribute("name") || "").toLowerCase();
+      const typeHint = hint.includes("audio") ? "audio" : hint.includes("video") ? "video" : "";
+      const mimeType = node.getAttribute("type") || "";
+      const url = absolute(source);
+      const extension = new URL(url).pathname.split(".").pop()?.toLowerCase() || "";
+      const inferredType = typeHint || (videoExtensions.has(extension) ? "video" : audioExtensions.has(extension) ? "audio" : "");
+      if (inferredType) addMedia(source, inferredType, mimeType, { Index: records.length + index + 1, Quality: inferQuality(source, node, null), Width: node.getAttribute("width") || "", Height: node.getAttribute("height") || "", Poster: "", DurationSeconds: "" });
+    }
+    return records.map((record, index) => ({ Index: record.Index || index + 1, ...record }));
+  }
+
+  if (config.mode === "files") {
+    const extensions = new Set("pdf zip rar 7z doc docx xls xlsx ppt pptx txt csv json xml apk exe msi dmg mp3 m4a aac wav ogg opus flac mp4 m4v mkv webm mov avi jpg jpeg png gif webp svg".split(" "));
+    const found = new Map();
+    for (const node of deepQueryAll(document, "a[href], img[src], source[src], video[src], audio[src], iframe[src], embed[src], object[data]")) {
+      const raw = node.getAttribute("href") || node.getAttribute("src") || node.getAttribute("data") || "";
+      if (!raw) continue;
+      const url = absolute(raw);
+      if (!/^https?:/i.test(url)) continue;
+      let parsed;
+      try { parsed = new URL(url); } catch { continue; }
+      const extension = parsed.pathname.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() || "";
+      const downloadName = node.getAttribute("download") || "";
+      if (!extensions.has(extension) && !downloadName) continue;
+      const name = downloadName || decodeURIComponent(parsed.pathname.split("/").pop() || "file");
+      found.set(url, { Name: name, Type: extension ? extension.toUpperCase() : "File", Source: url, LinkText: cleanText(node) });
+    }
+    return [...found.values()];
   }
 
   if (config.mode === "metadata") {
-    const data = [...document.querySelectorAll("meta[name], meta[property], link[rel='canonical']")].map((node) => ({
+    const data = deepQueryAll(document, "meta[name], meta[property], link[rel='canonical']").map((node) => ({
       Name: node.getAttribute("name") || node.getAttribute("property") || node.getAttribute("rel") || "",
       Content: node.getAttribute("content") || node.getAttribute("href") || ""
     })).filter((record) => record.Content);
-    data.unshift({ Name: "title", Content: document.title }, { Name: "url", Content: location.href }, { Name: "description", Content: document.querySelector('meta[name="description"]')?.content || "" });
+    data.unshift({ Name: "title", Content: document.title }, { Name: "url", Content: currentPageUrl }, { Name: "description", Content: deepQueryOne(document, 'meta[name="description"]')?.content || "" });
     return data.filter((record) => record.Content);
   }
 
+  if (config.mode === "structured") {
+    const records = [];
+    for (const script of deepQueryAll(document, 'script[type="application/ld+json"]')) {
+      try {
+        const parsed = JSON.parse(script.textContent || "null");
+        const queue = (Array.isArray(parsed) ? parsed : [parsed]).filter(Boolean);
+        while (queue.length) {
+          const item = queue.shift();
+          if (Array.isArray(item)) { queue.push(...item); continue; }
+          if (!item || typeof item !== "object") continue;
+          if (Array.isArray(item["@graph"])) queue.push(...item["@graph"]);
+          records.push({ Type: Array.isArray(item["@type"]) ? item["@type"].join(", ") : item["@type"] || "JSON-LD", Name: item.name || item.headline || "", Data: JSON.stringify(item) });
+        }
+      } catch { /* Ignore malformed JSON-LD blocks and keep scanning the rest. */ }
+    }
+    return records.map((record, index) => ({ Index: index + 1, ...record }));
+  }
+
+  if (config.mode === "forms") {
+    const records = [];
+    for (const [formIndex, form] of deepQueryAll(document, "form").entries()) {
+      const formName = form.name || form.id || `Form ${formIndex + 1}`;
+      for (const field of deepQueryAll(form, "input, select, textarea")) {
+        const type = (field.type || field.tagName).toLowerCase();
+        if (["password", "hidden", "file", "submit", "reset", "button"].includes(type)) continue;
+        const label = field.labels?.[0]?.innerText?.trim() || field.getAttribute("aria-label") || field.name || field.id || type;
+        const value = type === "checkbox" || type === "radio" ? String(field.checked) : field.tagName === "SELECT" && field.multiple ? [...field.selectedOptions].map((option) => cleanText(option)).join(", ") : field.value || "";
+        records.push({ Form: formName, Label: label, Name: field.name || "", Type: type, Required: field.required, Value: value });
+      }
+    }
+    return records;
+  }
+
   if (config.mode === "emails") {
-    const text = document.body?.innerText || document.body?.textContent || "";
+    const text = pageText();
     const found = new Set([...text.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)].map((match) => match[0]));
-    for (const link of document.querySelectorAll('a[href^="mailto:"]')) {
+    for (const link of deepQueryAll(document, 'a[href^="mailto:"]')) {
       const address = link.getAttribute("href").slice(7).split(/[?;]/, 1)[0];
       if (address) {
         try { found.add(decodeURIComponent(address)); } catch { found.add(address); }
@@ -212,13 +536,13 @@ function scrapePage(config) {
   }
 
   if (config.mode === "phones") {
-    const text = document.body?.innerText || document.body?.textContent || "";
+    const text = pageText();
     const matches = text.match(/\+?\d[\d\s().-]{5,}\d/g) || [];
     const found = new Set(matches.map((value) => value.trim()).filter((value) => {
       const digits = value.replace(/\D/g, "");
       return digits.length >= 7 && digits.length <= 15;
     }));
-    for (const link of document.querySelectorAll('a[href^="tel:"]')) {
+    for (const link of deepQueryAll(document, 'a[href^="tel:"]')) {
       const phone = link.getAttribute("href").slice(4).trim();
       if (phone) found.add(phone);
     }
@@ -226,7 +550,7 @@ function scrapePage(config) {
   }
 
   if (config.mode === "prices") {
-    const text = document.body?.innerText || document.body?.textContent || "";
+    const text = pageText();
     const currencyPattern = /(?:[$€£¥₹৳]\s?\d[\d,.]*(?:\s?\d)?|\b(?:USD|EUR|GBP|BDT|INR|CAD|AUD)\s?\d[\d,.]*|\d[\d,.]*\s?(?:USD|EUR|GBP|BDT|INR|CAD|AUD)\b)/gi;
     const found = new Set((text.match(currencyPattern) || []).map((price) => price.trim().replace(/\s+/g, " ")));
     return [...found].map((price, index) => ({ Index: index + 1, Price: price }));
@@ -234,15 +558,145 @@ function scrapePage(config) {
 
   if (config.mode === "custom") {
     if (!config.fields.length) throw new Error("Add at least one field as Name | CSS selector | value type.");
-    const items = config.itemSelector ? [...document.querySelectorAll(config.itemSelector)] : [document];
+    const items = config.itemSelector ? deepQueryAll(document, config.itemSelector) : [document];
     return items.map((item) => {
       const record = {};
       for (const field of config.fields) {
-        const node = item.querySelector(field.selector);
+        const node = deepQueryOne(item, field.selector);
         record[field.name] = extractValue(node, field.type);
       }
       return record;
     }).filter((record) => Object.values(record).some(Boolean));
   }
   return [];
+  };
+
+  const initialUrl = new URL(location.href);
+  initialUrl.hash = "";
+  const startUrl = initialUrl.href;
+  const startOrigin = initialUrl.origin;
+  const pageLimit = config.crawl ? Math.min(Math.max(Number(config.maxPages) || 25, 1), 100) : 1;
+  let crawlDelay = Math.min(Math.max(Number(config.crawlDelay) || 800, 400), 5000);
+  let crawlPrefix = (config.crawlPrefix || "").trim();
+  if (crawlPrefix && !crawlPrefix.startsWith("/")) crawlPrefix = `/${crawlPrefix}`;
+  let robotsRules = [];
+  let robotsAvailable = true;
+  if (config.crawl) {
+    try {
+      const robotsUrl = new URL("/robots.txt", startOrigin);
+      const response = await fetch(robotsUrl.href, { credentials: "same-origin", redirect: "follow", headers: { Accept: "text/plain" } });
+      const robotsFinalUrl = new URL(response.url || robotsUrl.href);
+      if (robotsFinalUrl.origin !== startOrigin) { robotsAvailable = false; robotsRules = [{ allow: false, path: "/" }]; }
+      else if (response.status === 404 || response.status === 410) robotsRules = [];
+      else if (!response.ok) robotsRules = [{ allow: false, path: "/" }];
+      else {
+        const robotsText = await response.text();
+        if (robotsText.length > 1_000_000) robotsRules = [{ allow: false, path: "/" }];
+        else {
+          let group = null;
+          const groups = [];
+          for (const rawLine of robotsText.split(/\r?\n/)) {
+            const line = rawLine.split("#", 1)[0].trim();
+            const match = line.match(/^(user-agent|allow|disallow|crawl-delay):\s*(.*)$/i);
+            if (!match) continue;
+            const key = match[1].toLowerCase();
+            const value = match[2].trim();
+            if (key === "user-agent") {
+              if (!group || group.rules.length || group.delayMs) { group = { agents: [], rules: [], delayMs: 0 }; groups.push(group); }
+              group.agents.push(value.toLowerCase());
+            } else if (group && key === "crawl-delay") {
+              const seconds = Number(value);
+              if (Number.isFinite(seconds) && seconds > 0) group.delayMs = Math.max(group.delayMs, seconds * 1000);
+            } else if (group && value) {
+              group.rules.push({ allow: key === "allow", path: value });
+            }
+          }
+          const applicableGroups = groups.filter((candidate) => candidate.agents.includes("*"));
+          robotsRules = applicableGroups.flatMap((candidate) => candidate.rules);
+          crawlDelay = Math.max(crawlDelay, ...applicableGroups.map((candidate) => Math.min(candidate.delayMs, 60000)));
+        }
+      }
+    } catch {
+      robotsAvailable = false;
+      robotsRules = [{ allow: false, path: "/" }];
+    }
+  }
+  const isRobotsAllowed = (url) => {
+    if (!robotsAvailable) return false;
+    const path = url.pathname + url.search;
+    const matched = robotsRules.filter((rule) => {
+      const terminal = rule.path.endsWith("$");
+      const rulePath = terminal ? rule.path.slice(0, -1) : rule.path;
+      const regex = rulePath.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+      return new RegExp(`^${regex}${terminal ? "$" : ""}`).test(path);
+    }).sort((a, b) => b.path.length - a.path.length);
+    if (!matched.length) return true;
+    const highestSpecificity = matched.filter((rule) => rule.path.length === matched[0].path.length);
+    return highestSpecificity.some((rule) => rule.allow);
+  };
+  const queue = [startUrl];
+  const queued = new Set(queue);
+  const visited = new Set();
+  const allRecords = [];
+  const failedPages = new Set();
+  const robotsBlockedUrls = new Set();
+
+  while (queue.length && visited.size < pageLimit) {
+    if (visited.size) await new Promise((resolve) => setTimeout(resolve, crawlDelay));
+    const pageUrl = queue.shift();
+    if (visited.has(pageUrl)) continue;
+    visited.add(pageUrl);
+
+    if (pageUrl !== startUrl) {
+      try {
+        const response = await fetch(pageUrl, { credentials: "same-origin", redirect: "follow", headers: { Accept: "text/html" } });
+        if (!response.ok || !(response.headers.get("content-type") || "").includes("text/html")) { failedPages.add(pageUrl); continue; }
+        const finalUrl = new URL(response.url || pageUrl);
+        if (finalUrl.origin !== startOrigin) { failedPages.add(pageUrl); continue; }
+        const html = await response.text();
+        if (html.length > 5_000_000) { failedPages.add(pageUrl); continue; }
+        document = new DOMParser().parseFromString(html, "text/html");
+        const base = document.createElement("base");
+        base.href = finalUrl.href;
+        document.head.prepend(base);
+      } catch { failedPages.add(pageUrl); continue; }
+    }
+
+    const pageRecords = extractPage(pageUrl);
+    allRecords.push(...pageRecords.map((record) => ({ ...record, SourcePage: pageUrl })));
+
+    if (config.crawl && queue.length + visited.size < 1000) {
+      for (const link of deepQueryAll(document, "a[href]")) {
+        if (link.relList?.contains("nofollow")) continue;
+        try {
+          const candidate = new URL(link.getAttribute("href"), pageUrl);
+          if (candidate.origin !== startOrigin || !["http:", "https:"].includes(candidate.protocol)) continue;
+          if (/(?:logout|log-out|signout|delete|remove|checkout|purchase|cart)/i.test(candidate.pathname + candidate.search)) continue;
+          if (/\.(?:pdf|zip|rar|7z|png|jpe?g|gif|svg|webp|mp[34]|mkv|webm|woff2?|ttf|css|js)$/i.test(candidate.pathname)) continue;
+          candidate.hash = "";
+          for (const key of [...candidate.searchParams.keys()]) if (/^(utm_.+|fbclid|gclid)$/i.test(key)) candidate.searchParams.delete(key);
+          if (crawlPrefix && !candidate.pathname.startsWith(crawlPrefix)) continue;
+          if (!isRobotsAllowed(candidate)) { robotsBlockedUrls.add(candidate.href); continue; }
+          const nextUrl = candidate.href;
+          if (!queued.has(nextUrl) && !visited.has(nextUrl)) {
+            queued.add(nextUrl);
+            queue.push(nextUrl);
+          }
+        } catch { /* Ignore malformed links. */ }
+        if (queue.length + visited.size >= 1000) break;
+      }
+    }
+  }
+  let finalRecords = allRecords;
+  if (config.removeDuplicates) {
+    const seenRecords = new Set();
+    finalRecords = allRecords.filter((record) => {
+      const { SourcePage, ...data } = record;
+      const key = JSON.stringify(data);
+      if (seenRecords.has(key)) return false;
+      seenRecords.add(key);
+      return true;
+    });
+  }
+  return { records: finalRecords, pagesVisited: visited.size, pagesFailed: failedPages.size, robotsBlocked: robotsBlockedUrls.size };
 }
